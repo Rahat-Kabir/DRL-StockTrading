@@ -1,0 +1,270 @@
+================================================================
+SLIDE CONTENT — Stock Movement Prediction (Classical ML + DRL Extension)
+================================================================
+Course: Classical Machine Learning (CSE445)
+Tickers: GOOG, META, AAPL
+Period: 2016-01-01 to 2025-12-01
+================================================================
+
+
+================================================================
+SLIDE 1 — PROJECT TOPIC
+================================================================
+
+TITLE: Predicting Stock Movements with Machine Learning
+
+ONE-LINE IDEA:
+  Can we predict whether a stock will go up or down tomorrow
+  using machine learning on technical indicators?
+
+WHAT WE DID:
+  - Core task (classical ML):
+      Binary classification — will tomorrow's open-to-open return be positive?
+      Models: Logistic Regression, SVM, Random Forest
+
+  - Extension (Deep Reinforcement Learning):
+      Same features, but instead of just predicting direction,
+      let an RL agent (PPO, DQN) decide each day to:
+          Buy (Long) / Hold Cash / Sell Short
+
+CONTEXT:
+  - Stocks: GOOG, META, AAPL
+  - Data: 2016 to 2025 (yfinance)
+  - Train/Test split: 80% / 20% chronological (no shuffle — time-series)
+
+
+================================================================
+SLIDE 2 — OBJECTIVES / WHAT WE ACHIEVED
+================================================================
+
+1. Built a complete supervised-learning pipeline for stock direction
+   prediction using 7 technical indicators.
+
+2. Trained and compared 3 classical ML models:
+      Logistic Regression, SVM (RBF), Random Forest
+
+3. Extended to a sequential decision setting using DRL agents:
+      PPO and DQN
+
+4. Evaluated everything on the SAME features and SAME train/test split
+   for a fair comparison across THREE stocks.
+
+5. Key findings:
+      - Classical ML: 55–62% accuracy, F1 0.57–0.71, all beat Buy & Hold
+      - SVM is the strongest classical model on all three tickers
+      - PPO highly ticker-dependent (Sharpe +1.68 on AAPL,
+        +0.45 GOOG, −0.85 META)
+      - DQN failed on every ticker (3/3 negative Sharpe)
+      - Classification accuracy alone is misleading — transaction
+        costs and risk-adjusted metrics change the story.
+
+
+================================================================
+SLIDE 3 — RELATED WORK
+================================================================
+
+CLASSICAL ML FOUNDATIONS:
+  - Cortes & Vapnik (1995) — Support Vector Networks
+  - Breiman (2001) — Random Forests
+  - Patel et al. (2015) — "Predicting stock and stock price index
+    movement using Trend Deterministic Data Preparation and ML"
+        Used SVM, RF, ANN on technical indicators (similar to our setup).
+
+DRL EXTENSION:
+  - Mnih et al. (2015) — Deep Q-Network (Nature)
+  - Schulman et al. (2017) — Proximal Policy Optimization (PPO)
+  - Moody & Saffell (2001) — Differential Sharpe Ratio reward
+    (we use this in our DRL environment)
+
+INSPIRATION REPO:
+  - ebrahimpichka/DeepRL-trade (modified substantially for this project)
+
+HOW OUR PROJECT DIFFERS:
+  - Same 7 features feed BOTH classical and DRL pipelines
+    → fair, head-to-head comparison
+  - 500 random-start evaluation episodes with 95% confidence intervals
+  - Rolling z-score normalization with shift(1) to prevent look-ahead leakage
+  - Tests generalization across THREE tickers (GOOG, META, AAPL)
+
+
+================================================================
+SLIDE 4 — METHODS (DATA + PIPELINE)
+================================================================
+
+DATA:
+  - Source: yfinance (OHLCV)
+  - Tickers: GOOG, META, AAPL
+  - Range: 2016-01-01 to 2025-12-01
+  - Train: 1792 days   Test: 313 days   (80/20 chronological)
+
+7 TECHNICAL INDICATORS (used by BOTH classical and DRL):
+  - adjvolume
+  - ret_5, ret_10, ret_21    (5/10/21-day returns)
+  - stoch-RSI(14)
+  - MACD signal line
+  - ATR(14)
+
+TIME-SERIES SAFEGUARDS (important — mention to faculty):
+  - No shuffle (preserves chronology)
+  - Rolling z-score normalization with shift(1)
+        → mean and std use only PAST data, never future
+  - Target = sign(next-day open-to-open return) — never leaks into features
+
+PIPELINE DIAGRAM:
+
+   yfinance OHLCV (2016–2025)
+            |
+            v
+   7 technical indicators (RSI, MACD, ATR, returns, volume)
+            |
+            v
+   Chronological 80/20 split   (no shuffle)
+            |
+            v
+   Rolling z-score (shift 1)
+            |
+       +----+----+
+       |         |
+       v         v
+   CLASSICAL    DRL
+   tabular      30-day window
+   y = up/down  + portfolio state
+       |         |
+       v         v
+   LogReg /    PPO / DQN
+   SVM / RF      |
+       |         v
+       v     500 random-start episodes
+   Acc, F1     Sharpe, Sortino, MDD
+
+
+================================================================
+SLIDE 5 — METHODS (MODELS)
+================================================================
+
+TWO-COLUMN COMPARISON:
+
+|                  | CLASSICAL ML (course core)   | DRL (extension)              |
+|------------------|------------------------------|------------------------------|
+| Input            | 7 features (one row per day) | 30-day window + portfolio    |
+|                  |                              | state = 212-dim vector       |
+| Models           | Logistic Regression          | PPO (custom actor-critic,    |
+|                  | SVM (RBF kernel)             |   LayerNorm + Dropout)       |
+|                  | Random Forest (300 trees)    | DQN (SB3 MlpPolicy)          |
+| Output           | Binary {up, down}            | 3 actions {short, cash, long}|
+| Training signal  | Log-loss / hinge / Gini      | Differential Sharpe Ratio    |
+|                  |                              |   (risk-adjusted reward)     |
+| Evaluation       | Accuracy, Precision, Recall, | Sharpe, Sortino, Max         |
+|                  | F1, confusion matrix         |   Drawdown, annual return    |
+| Trading rule     | Long when prediction = 1     | Agent decides every day      |
+| Commission       | 0%                           | 0.5% per trade               |
+
+KEY DETAILS TO MENTION:
+  - Classical pipeline uses StandardScaler before LogReg/SVM
+  - Random Forest does not need scaling (tree-based)
+  - DRL evaluated over 500 random-start episodes for statistical
+    confidence intervals (not just one lucky run)
+
+
+================================================================
+SLIDE 6 — RESULTS (CLASSICAL ML — main slide)
+================================================================
+
+Test set: 312 days for each ticker (last 20% of 2016–2025)
+
+GOOG:
+
+| Model          | Accuracy | Precision | Recall | F1    |
+|----------------|----------|-----------|--------|-------|
+| SVM (RBF)      |  56.7%   |  0.590    |  0.749 | 0.660 |
+| LogReg         |  55.4%   |  0.587    |  0.691 | 0.635 |
+| Random Forest  |  55.4%   |  0.588    |  0.686 | 0.633 |
+
+META:
+
+| Model          | Accuracy | Precision | Recall | F1    |
+|----------------|----------|-----------|--------|-------|
+| SVM (RBF)      |  58.0%   |  0.580    |  0.656 | 0.616 |
+| LogReg         |  56.7%   |  0.572    |  0.619 | 0.595 |
+| Random Forest  |  54.8%   |  0.556    |  0.588 | 0.571 |
+
+AAPL:
+
+| Model          | Accuracy | Precision | Recall | F1    |
+|----------------|----------|-----------|--------|-------|
+| LogReg         |  62.5%   |  0.627    |  0.798 | 0.702 |
+| SVM (RBF)      |  62.2%   |  0.618    |  0.832 | 0.709 |
+| Random Forest  |  62.2%   |  0.635    |  0.746 | 0.686 |
+
+CONFUSION MATRIX — SVM on AAPL (best F1):
+
+                   Predicted Down   Predicted Up
+   Actual Down          50              89
+   Actual Up            29             144
+
+OBSERVATIONS:
+  - All models > 50% on every ticker → features carry real signal
+  - SVM is consistently the strongest (highest F1 on all 3 tickers)
+  - AAPL is the easiest market to predict (62% acc vs 55–58% on GOOG/META)
+  - High recall, moderate precision → models tend to predict "up"
+    (matches long-term upward bias of US stocks)
+
+
+================================================================
+SLIDE 7 — RESULTS (DRL EXTENSION — second results slide)
+================================================================
+
+DRL with realistic 0.5% commission, 500 random-start eval episodes.
+
+3-TICKER COMPARISON:
+
+| Ticker | PPO Sharpe | PPO Annual | DQN Sharpe | DQN Annual |
+|--------|------------|------------|------------|------------|
+| AAPL   |   +1.68 ✅  |  +45.4% ✅  |   −0.93    |   −8.22%   |
+| GOOG   |   +0.45 ✅  |   +4.98%   |   −1.42    |   −9.34%   |
+| META   |   −0.85    |  −15.31%   |   −0.50    |   −6.20%   |
+
+DETAILED METRICS — PPO on AAPL (best result):
+
+| Metric         | Value           |
+|----------------|-----------------|
+| Annual Return  | +45.4%          |
+| Sharpe Ratio   | +1.68 (95% CI: 1.57 to 1.79) |
+| Sortino Ratio  | +3.10           |
+| Max Drawdown   | −13.78%         |
+| Calmar Ratio   | +7.18           |
+| Skew           | +0.97 (positive — gains tail) |
+
+MAIN TAKEAWAYS:
+
+  1. Classical ML works on direction prediction — 55–62% accuracy,
+     SVM is strongest, all three models beat Buy & Hold.
+
+  2. DRL can outperform when conditions favor it (PPO on AAPL,
+     Sharpe 1.68 — above industry "good" threshold of 1.0).
+     But this is partly luck of the test window (AAPL bull run).
+
+  3. PPO does NOT generalize across tickers — same algorithm,
+     same hyperparameters, wildly different outcomes.
+
+  4. DQN failed on every ticker (3/3 negative Sharpe).
+     Learned a degenerate cash-heavy policy in every case.
+
+  5. Classification accuracy alone is NOT enough to judge a trading
+     strategy. Costs and risk-adjusted metrics matter.
+
+
+================================================================
+NOTES — what NOT to add to slides
+================================================================
+
+  - Don't show DSR formula (mention by name only — too dense for 1 slide)
+  - Don't show the full 212-dim observation breakdown
+  - Don't put hyperparameter tables on the methods slide
+    (just say "PPO 300k steps, DQN 500k steps" if asked)
+  - Don't compare classical "strategy return" vs DRL "annual return"
+    head-to-head — different commission assumptions, will mislead
+  - Don't claim PPO "generalizes" — it clearly doesn't (META failed)
+  - Don't oversell AAPL Sharpe 1.68 — flag the bull-market caveat
+
+================================================================

@@ -40,9 +40,23 @@ env/
 /checkpoints/
 /figures/
 /logs/
-/outputs/
 /wandb/
+
+# Outputs — track CSV summaries only, ignore everything else (.pkl, .json, etc.)
+/outputs/**
+!/outputs/
+!/outputs/**/
+!/outputs/**/*.csv
 
 # OS files
 Thumbs.db
 .DS_Store
+
+# Claude Code session state
+.claude/
+
+# Local utility scripts
+scripts/build_slides.py
+
+# Generated presentation artifacts
+/presentation/

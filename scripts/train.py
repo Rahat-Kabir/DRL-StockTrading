@@ -57,12 +57,16 @@ def main() -> None:
     agent_type = cfg["agent"]["type"]
     tickers = cfg["data"]["tickers"]
     window_size = cfg["env"]["window_size"]
+    ticker = tickers[0]  # primary ticker — used to namespace artefact paths
 
     # ----- Paths -------------------------------------------------------
+    # Per-ticker subfolder (e.g. checkpoints/ppo/GOOG/) so training a new
+    # ticker never overwrites a previous run.
     paths = cfg.get("paths", {})
-    checkpoint_dir = Path(paths.get("checkpoint_dir", "./checkpoints")) / agent_type.lower()
-    log_dir = Path(paths.get("log_dir", "./logs")) / agent_type.lower()
-    output_dir = Path(paths.get("output_dir", "./outputs")) / agent_type.lower()
+    run_subdir = Path(agent_type.lower()) / ticker
+    checkpoint_dir = Path(paths.get("checkpoint_dir", "./checkpoints")) / run_subdir
+    log_dir = Path(paths.get("log_dir", "./logs")) / run_subdir
+    output_dir = Path(paths.get("output_dir", "./outputs")) / run_subdir
     for d in (checkpoint_dir, log_dir, output_dir):
         d.mkdir(parents=True, exist_ok=True)
 
@@ -92,7 +96,6 @@ def main() -> None:
             log.warning("wandb not installed — skipping experiment tracking")
 
     # ----- Data --------------------------------------------------------
-    ticker = tickers[0]  # primary ticker
     log.info("Loading data for %s …", ticker)
 
     ds = DataSource(cfg)
